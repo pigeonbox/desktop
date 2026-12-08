@@ -19,6 +19,12 @@
     const MANUAL = new URLSearchParams(location.search).get('manual') === '1';
 
     window.addEventListener('DOMContentLoaded', async () => {
+      // 应用版本号展示（desktop#188）：设置页可见当前客户端版本
+      try {
+        const ver = await invoke('get_app_version');
+        const el = $('app-version');
+        if (el && ver) el.textContent = 'v' + ver;
+      } catch (_) {}
       // 服务器连接(原有逻辑)
       const saved = await invoke('get_saved');
       if (saved) {

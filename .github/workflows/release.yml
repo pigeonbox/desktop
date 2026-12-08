@@ -124,7 +124,7 @@ jobs:
           if gh release create "$TAG" --repo "$GITHUB_REPOSITORY" \
                --verify-tag \
                --title "PigeonBox Desktop $TAG" \
-               --latest=false \
+               --latest=true \
                --notes "桌面客户端安装包（Windows / macOS / Linux amd64+arm64）：连接你的 PigeonBox 服务器（托盘→服务器设置→连接服务器）。设备间直传请使用 PigeonBeam（信鸽直传）。Linux 适配范围见 README 支持矩阵。"; then
             echo "✓ Release ${TAG} 已创建"
           elif gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
@@ -137,7 +137,7 @@ jobs:
             # 旧的「只告警不阻断」写法在 set -e 下反而硬失败（else 分支最后一条
             # 命令 gh release view 返回非 0）⇒ 注释与实现自相矛盾，一并改正。
             echo "::error::自动创建 Release ${TAG} 失败，且复查确认 Release 仍不存在（当前 token 可能无 create 权限）。"
-            echo "::error::请先手工建骨架后重跑本工作流：gh release create ${TAG} --repo ${GITHUB_REPOSITORY} --latest=false --verify-tag"
+            echo "::error::请先手工建骨架后重跑本工作流：gh release create ${TAG} --repo ${GITHUB_REPOSITORY} --latest=true --verify-tag"
             exit 1
           fi
 
@@ -412,7 +412,7 @@ jobs:
           gh release edit "$TAG" --repo pigeonbox/pigeonbox --latest=false || true
           echo "已回挂到 pigeonbox/pigeonbox Releases（$(find /tmp/assets -maxdepth 1 -type f ! -name release-complete.json | wc -l | tr -d ' ') 个产物）"
 
-      - name: 回调 hub 列车编排器(唤醒 advance 核对完成度;回调丢失由 hub 15 分钟 sweep 兜底,不阻断发布)
+      - name: 回调 hub 列车编排器(唤醒 advance 核对完成度;回调丢失由 hub 定时 sweep 兜底[约每 2~4 小时],不阻断发布)
         env:
           CB_TOKEN: ${{ secrets.PB_BOT_TOKEN }}
           TAG: ${{ inputs.version || github.ref_name }}

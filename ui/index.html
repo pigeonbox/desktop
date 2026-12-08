@@ -207,7 +207,7 @@
     <header class="head">
       <img src="favicon.svg" alt="PigeonBox" width="46" height="46" />
       <div>
-        <h1>PigeonBox 桌面版</h1>
+        <h1>PigeonBox 桌面版 <span class="pill" id="app-version" aria-label="版本号"></span></h1>
         <p>连上你的文件快递柜服务器，完整功能都在里面</p>
       </div>
     </header>
@@ -224,7 +224,7 @@
           </svg>
           <span class="tile-title">连接服务器</span>
         </div>
-        <p class="tile-sub">连接后本窗口即服务器完整界面；已保存的服务器会自动重连。登录账号就是你在该服务器上设置的账号（默认 admin/admin123，改过则以改后为准）。</p>
+        <p class="tile-sub">连接后本窗口即服务器完整界面；已保存的服务器会自动重连。登录账号是你在部署该服务器时通过 <code>/setup</code> 首启向导（或 <code>PB_ADMIN_PASSWORD</code>）设置的账号——服务器自 3.0.0 起不再播种默认口令。</p>
 
         <div class="pane-form">
           <label class="field-label" for="url">服务器地址</label>
