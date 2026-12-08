@@ -125,7 +125,7 @@ jobs:
                --verify-tag \
                --title "PigeonBox Desktop $TAG" \
                --latest=true \
-               --notes "桌面客户端安装包（Windows / macOS / Linux amd64+arm64）：连接你的 PigeonBox 服务器（托盘→服务器设置→连接服务器）。设备间直传请使用 PigeonBeam（信鸽直传）。Linux 适配范围见 README 支持矩阵。"; then
+               --notes "桌面客户端安装包（Windows / macOS / Linux amd64+arm64）：连接你的 PigeonBox 服务器（托盘→服务器设置→连接服务器）。设备间直传请使用 PigeonBeam（信鸽直传）。Linux 适配范围见 README 支持矩阵。注意：当前 macOS / Windows 安装包未商业签名/未公证（已知限制），首次打开放行步骤与 SHA-256 校验（对照本页 release-complete.json）见 README。"; then
             echo "✓ Release ${TAG} 已创建"
           elif gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             # 并发/瞬时失败：复查发现 Release 已在 ⇒ 幂等视为成功。
