@@ -167,7 +167,9 @@ run_gate() {
     chk "ensure-release 创建前校验 tag 存在（--verify-tag）" block_has "$ensure_block" '--verify-tag'
     chk "ensure-release 建骨架幂等（已存在则跳过）" block_has "$ensure_block" 'gh release view'
     chk "失败提示可操作（含手工建骨架命令）" block_has "$ensure_block" '请先手工建骨架'
-    chk "组件 Release 不抢 Latest" block_has "$ensure_block" '--latest=false'
+    # #193：组件仓自己的 Release 必须是 Latest（--latest=false 只允许出现在回挂 hub 的步骤里）
+    chk "组件 Release 标记 Latest（releases/latest 不得停在旧车）" block_has "$ensure_block" '--latest=true'
+    chk "组件骨架段不得出现 --latest=false" block_code_not_has "$ensure_block" '--latest=false'
 
     # #173：--target 把 tag 名当 commitish ⇒ API 422 ⇒ 骨架建不出来 ⇒ 整条链断。
     echo "── Release Desktop 骨架形态门禁（#173）"

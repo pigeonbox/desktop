@@ -44,9 +44,9 @@ Linux 版依赖**系统提供的 webkit2gtk-4.1（libsoup3）**，要求 **glibc
 
 设备直传（p2pc）已拆为独立应用 **PigeonBeam（信鸽直传）**，本客户端**不再随包 p2pc sidecar、不再编排设备直传**（2026-10-22 起）。
 
-- 设置页「设备直传」面板保留入口但不内置组件：探测失败即明示「请安装 PigeonBeam」，相关控件停用
+- 设置页只有一块静态说明（不再有探测/停用控件）：设备直传能力整体归 PigeonBeam 承担
 - 直传能力与版本线归 PigeonBeam / [p2p 仓](https://github.com/pigeonbox/p2p)维护：PAKE 口令认证 + UDP 打洞直连（失败自动回落加密中继），**服务端只见密文，文件不落服务器**——只需一个可达的 [p2pd 注册中心](https://github.com/pigeonbox/p2p)（联邦部署见 chart `p2p.enabled` 或 `docker run`）
-- **传输协议 v2（desktop v1.3.1 起，p2pc 0.4+）与旧版互不兼容**：双端须升级到同版本，旧版互传首帧直接失败
+- 协议兼容线归 PigeonBeam / p2p 仓维护（现为 wire v5，双端须同版）；桌面端不再有协议兼容面
 
 ## Roadmap
 

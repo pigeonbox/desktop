@@ -266,11 +266,30 @@ fn read_pickup_config(dir: &Path) -> PickupConfig {
 ///
 /// 直接整文件 write 会先截断再写：并发读方可能读到半截/空 JSON ⇒
 /// read_pickup_config 的 unwrap_or_default 把台账清空 ⇒ 下一轮全量重通知。
+///
+/// #190：台账文件 0600、数据目录 0700——取件码本身就是取件凭据（与 API Key
+/// 进系统钥匙串的口径对齐），不再依赖进程 umask 默认值（Linux 多用户机下
+/// 0644 会把全部历史取件码暴露给同机其他账号）。Unix 外平台无权限位，跳过。
 fn write_pickup_config(dir: &Path, cfg: &PickupConfig) -> Result<(), String> {
     std::fs::create_dir_all(dir).map_err(|e| format!("create dir: {e}"))?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        if let Err(e) = std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o700)) {
+            return Err(format!("收紧数据目录权限失败: {e}"));
+        }
+    }
     let body = serde_json::to_string_pretty(cfg).map_err(|e| format!("序列化取件配置失败: {e}"))?;
     let tmp = dir.join(format!("{PICKUP_CONFIG_FILE}.tmp"));
     std::fs::write(&tmp, body).map_err(|e| format!("写取件配置临时文件失败: {e}"))?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        if let Err(e) = std::fs::set_permissions(&tmp, std::fs::Permissions::from_mode(0o600)) {
+            let _ = std::fs::remove_file(&tmp);
+            return Err(format!("收紧台账文件权限失败: {e}"));
+        }
+    }
     std::fs::rename(&tmp, pickup_config_path(dir)).map_err(|e| format!("写取件配置失败: {e}"))
 }
 
@@ -279,9 +298,12 @@ fn write_pickup_config(dir: &Path, cfg: &PickupConfig) -> Result<(), String> {
 /// 台账里没有的取件码 ⇒ 新到件（重启/下一轮不会重复通知同一件）；
 /// 写回即便无变化也执行（首次运行写出台账，避免下次重启重复通知）。
 ///
+/// #190：全量轮询（`prune = true`）时只保留**仍待取件**的取件码——已被取走/过期的码
+/// 立即从明文台账出账，不再残留至 500 条上限。
+///
 /// ⚠️ 调用方必须已持 POLL_LOCK（#146：整段读-改-写无互斥 ⇒ 并发轮询会
 /// 丢台账、重复通知）；测试入口 poll_ledger_step 自己取同一把锁。
-fn ledger_step_locked(dir: &Path, pending: &[String]) -> Vec<String> {
+fn ledger_step_locked(dir: &Path, pending: &[String], prune: bool) -> Result<Vec<String>, String> {
     let mut cfg = read_pickup_config(dir);
     let notified: BTreeSet<String> = cfg.notified.iter().cloned().collect();
     let fresh: Vec<String> = pending
@@ -289,6 +311,7 @@ fn ledger_step_locked(dir: &Path, pending: &[String]) -> Vec<String> {
         .filter(|c| !notified.contains(*c))
         .cloned()
         .collect();
+    let mut changed = !fresh.is_empty();
     if !fresh.is_empty() {
         for code in &fresh {
             if !cfg.notified.contains(code) {
@@ -300,15 +323,36 @@ fn ledger_step_locked(dir: &Path, pending: &[String]) -> Vec<String> {
             cfg.notified.drain(0..drop);
         }
     }
-    let _ = write_pickup_config(dir, &cfg);
-    fresh
+    if prune {
+        // 裁剪：只保留本轮仍待取件的码（被取走/过期的码立即出账，#190）。
+        let pending_set: BTreeSet<&String> = pending.iter().collect();
+        let before = cfg.notified.len();
+        cfg.notified.retain(|c| pending_set.contains(c));
+        if cfg.notified.len() != before {
+            changed = true;
+        }
+    }
+    // #191：写失败绝不能静默——写不进去 ⇒ 台账永远登记不上 ⇒ 每轮把同样的
+    // 待取件重新判成「新到」⇒ 每 60 秒重复弹「有 N 件待取」。返回 Err 由调用方
+    // 记 last_error 并跳过本轮通知（宁可少弹一次，不可刷屏）。
+    if changed {
+        write_pickup_config(dir, &cfg)?;
+    }
+    Ok(fresh)
 }
 
 /// 台账步的测试入口：与 poll_once 共用同一把 POLL_LOCK（#146）。
 #[cfg(test)]
-fn poll_ledger_step(dir: &Path, pending: &[String]) -> Vec<String> {
+fn poll_ledger_step(dir: &Path, pending: &[String]) -> Result<Vec<String>, String> {
     let _g = lock_poll();
-    ledger_step_locked(dir, pending)
+    ledger_step_locked(dir, pending, false)
+}
+
+/// 返回桌面端当前版本号（desktop#188：设置页与托盘展示，便于用户核对安全修复版本）。
+#[tauri::command]
+fn get_app_version(app: AppHandle) -> Result<String, String> {
+    ensure_local_origin(&app)?;
+    Ok(env!("CARGO_PKG_VERSION").to_string())
 }
 
 /// 当前 epoch 秒（给「上次检查」用；只做相对时间，不需要时区）。
@@ -618,6 +662,8 @@ fn build_tray_menu(
 
     let show = MenuItem::with_id(app, "show", "显示主窗", true, None::<&str>)?;
     let settings = MenuItem::with_id(app, "settings", "服务器设置", true, None::<&str>)?;
+    let ver_label = format!("版本 v{}", env!("CARGO_PKG_VERSION"));
+    let version_item = MenuItem::with_id(app, "version", &ver_label, false, None::<&str>)?;
     let quit = MenuItem::with_id(app, "quit", "退出", true, None::<&str>)?;
 
     let mut items: Vec<&dyn tauri::menu::IsMenuItem<tauri::Wry>> = vec![&copy];
@@ -626,6 +672,7 @@ fn build_tray_menu(
     }
     items.push(&show);
     items.push(&settings);
+    items.push(&version_item);
     items.push(&quit);
 
     let menu = Menu::with_items(app, &items)?;
@@ -786,7 +833,19 @@ fn poll_once(app: &AppHandle) {
 
     // 新件判定 + 台账登记（互斥与原子写见 ledger_step_locked / #146）。
     let pending_codes: Vec<String> = pending.iter().map(|i| i.pickup_code.clone()).collect();
-    let fresh = ledger_step_locked(&dir, &pending_codes);
+    // #191：台账写失败 ⇒ last_error 记录可读原因，且本轮不弹通知（防每 60 秒
+    // 把同一批待取件反复判成新到刷屏）。
+    let fresh = match ledger_step_locked(&dir, &pending_codes, true) {
+        Ok(f) => f,
+        Err(e) => {
+            with_state(app, |s| {
+                s.last_error = Some(format!("取件台账写入失败（通知已暂停）: {e}"));
+                s.last_checked = Some(now_epoch_secs());
+            });
+            rebuild_tray_menu(app);
+            return;
+        }
+    };
 
     with_state(app, |s| {
         s.pending = pending.clone();
@@ -831,7 +890,8 @@ pub fn run() {
             set_pickup_scope,
             get_pickup_status,
             check_pickup_now,
-            copy_pickup_code
+            copy_pickup_code,
+            get_app_version
         ])
         .setup(|app| {
             // 捕获本地 app 源（设置页导航锚点）：此刻主窗文档源还是本地 app，
@@ -1128,10 +1188,11 @@ mod tests {
             "set_pickup_scope",
             "check_pickup_now",
             "copy_pickup_code",
+            "get_app_version",
         ] {
             assert!(gated.iter().any(|g| g == n), "命令 {n} 没被对账到");
         }
-        assert_eq!(gated.len(), 9, "过闸命令对账数不对: {gated:?}");
+        assert_eq!(gated.len(), 10, "过闸命令对账数不对: {gated:?}");
     }
 
     // ---- 轮询并发互斥与原子写（#146）----
@@ -1180,7 +1241,7 @@ mod tests {
             handles.push(std::thread::spawn(move || {
                 let mut claimed = 0usize;
                 for _ in 0..10 {
-                    claimed += poll_ledger_step(&d, &c).len();
+                    claimed += poll_ledger_step(&d, &c).unwrap_or_default().len();
                 }
                 claimed
             }));
@@ -1265,5 +1326,51 @@ mod tests {
         writer.join().unwrap();
         assert!(reads > 0, "读方至少要读到一次");
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn ledger_step_prunes_stale_codes_and_hardens_permissions() {
+        // desktop#190：目录 0700、文件 0600；已取走/过期的取件码立即从台账清除。
+        let dir = std::env::temp_dir().join(format!("pb-ledger-prune-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+
+        let _g = lock_poll();
+        let fresh1 = ledger_step_locked(&dir, &["111111".into(), "222222".into()], true).unwrap();
+        assert_eq!(fresh1, vec!["111111", "222222"]);
+
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let dir_mode = std::fs::metadata(&dir).unwrap().permissions().mode() & 0o777;
+            let file_mode = std::fs::metadata(pickup_config_path(&dir))
+                .unwrap()
+                .permissions()
+                .mode()
+                & 0o777;
+            assert_eq!(dir_mode, 0o700, "数据目录必须为 0700");
+            assert_eq!(file_mode, 0o600, "pickup.json 必须为 0600");
+        }
+
+        // 222222 被取走/过期，仅剩 111111 仍在 pending ⇒ 222222 必须出账
+        let fresh2 = ledger_step_locked(&dir, &["111111".into()], true).unwrap();
+        assert!(fresh2.is_empty());
+        let cfg = read_pickup_config(&dir);
+        assert_eq!(cfg.notified, vec!["111111".to_string()]);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn ledger_step_write_failure_returns_err() {
+        // desktop#191：台账不可写时必须返回 Err，不能静默吞掉导致每 60s 重复弹窗。
+        let blocker = std::env::temp_dir().join(format!("pb-ledger-readonly-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&blocker);
+        let _ = std::fs::remove_file(&blocker);
+        // 用普通文件占住 dir 路径 ⇒ create_dir_all/写入必然失败（跨平台且不受 root 影响）
+        std::fs::write(&blocker, "not-a-dir").unwrap();
+
+        let _g = lock_poll();
+        let res = ledger_step_locked(&blocker, &["333333".into()], true);
+        assert!(res.is_err(), "台账写入失败必须返回 Err");
+        let _ = std::fs::remove_file(&blocker);
     }
 }
