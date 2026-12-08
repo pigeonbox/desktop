@@ -19,6 +19,17 @@ PigeonBox 文件快递柜桌面客户端（Tauri 2）。托盘常驻，一键连
 | Windows | x64 | msi / nsis |
 | Linux 通用 | amd64 / arm64 | deb / rpm / AppImage |
 
+### 安装包签名状态与校验（已知限制）
+
+当前 macOS（`.dmg`）与 Windows（`.msi`/`.exe`）安装包为开源社区免费构建，**尚未购买商业代码签名证书与 Apple 公证**（desktop#187）。首次安装或升级时可能触发系统拦截，可按以下方式放行与自校验：
+
+- **macOS（Gatekeeper）**：打开时若提示「无法验证开发者 / 已损坏」，前往「系统设置 → 隐私与安全性」点击「仍要打开」；或在终端移除隔离属性：
+  ```bash
+  xattr -dr com.apple.quarantine /Applications/PigeonBox.app
+  ```
+- **Windows（SmartScreen）**：弹窗点击「更多信息」→「仍要运行」。
+- **完整性自校验**：每个 `desktop-v*` Release（见 `pigeonbox/desktop` Releases）均附带 `release-complete.json`（含各安装包 SHA-256），安装前可用 `shasum -a 256 <安装包>`（macOS/Linux）或 `Get-FileHash <安装包> -Algorithm SHA256`（Windows PowerShell）逐字节核对。
+
 Linux 版依赖**系统提供的 webkit2gtk-4.1（libsoup3）**，要求 **glibc ≥ 2.35**（CI 在 ubuntu-22.04 / ubuntu-22.04-arm 构建，发布前有 glibc 地板守卫）：
 
 - ✅ 适配目标：deepin 23+、统信 UOS 桌面专业版 **V25（2500）**、银河麒麟桌面 **V11**，以及 Ubuntu 22.04+ / Debian 12+ 等通用发行版（统信/麒麟上架前需真机验证：`ldd --version`、`apt policy libwebkit2gtk-4.1-0`）

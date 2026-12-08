@@ -10,6 +10,10 @@
 | latest（main 分支 + 最新 release） | ✅ 支持 |
 | 旧版本 | ❌ 请升级 |
 
+## 安装包签名状态与校验
+
+当前 macOS 与 Windows 安装包**未进行商业代码签名或 Apple 公证**（已知限制，见 desktop#187）。下载安装前请以 `pigeonbox/desktop` 对应 `desktop-v*` Release 中的 `release-complete.json` 校验安装包 SHA-256 摘要，具体放行与校验命令见 [README.md](./README.md)。
+
 ## 报告漏洞
 
 **请不要在公开 Issue/PR/Discussion 中披露安全漏洞。**
