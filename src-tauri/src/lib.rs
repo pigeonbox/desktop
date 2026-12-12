@@ -1227,10 +1227,11 @@ mod tests {
             "check_pickup_now",
             "copy_pickup_code",
             "get_app_version",
+            "check_for_update",
         ] {
             assert!(gated.iter().any(|g| g == n), "命令 {n} 没被对账到");
         }
-        assert_eq!(gated.len(), 10, "过闸命令对账数不对: {gated:?}");
+        assert_eq!(gated.len(), 11, "过闸命令对账数不对: {gated:?}");
     }
 
     // ---- 轮询并发互斥与原子写（#146）----
