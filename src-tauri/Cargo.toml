@@ -38,3 +38,9 @@ keyring = "4"
 # 托盘通知（系统级 toast）与剪贴板写入（只放 6 位取件码）。
 tauri-plugin-notification = "2"
 tauri-plugin-clipboard-manager = "2"
+
+# 自动更新通道（desktop#188）：签名校验的 latest.json 更新器。
+# 签名密钥离线保管（scripts/gen-updater-key.sh），公钥固定在 tauri.conf.json
+# 的 plugins.updater.pubkey；CI 用 secrets 里的私钥签 .sig 并发布 latest.json。
+# 公钥未配置时本插件在运行期拒绝更新（fail-closed，见 docs/UPDATER.md）。
+tauri-plugin-updater = "2"
