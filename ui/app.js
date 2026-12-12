@@ -10,6 +10,7 @@
       bind('save-key', 'click', saveKey);
       bind('clear-key', 'click', clearKey);
       bind('check-now', 'click', () => checkNow(true));
+      bind('check-update', 'click', checkUpdate);
       bind('scope', 'change', onScopeChange);
     })();
 
@@ -24,6 +25,11 @@
         const ver = await invoke('get_app_version');
         const el = $('app-version');
         if (el && ver) el.textContent = 'v' + ver;
+      } catch (_) {}
+      // 启动时静默查一次更新（desktop#188）：有新版本则在标题下提示。
+      // 不自动下载/安装——那一步必须用户显式点。
+      try {
+        await checkUpdate(true);
       } catch (_) {}
       // 服务器连接(原有逻辑)
       const saved = await invoke('get_saved');
@@ -76,6 +82,27 @@
     }
 
     // ==================== 取件待办（一等取件端） ====================
+
+    /// 检查更新（desktop#188）：silent=true 时启动静默查，无更新不打扰。
+    async function checkUpdate(silent) {
+      const el = $('update-status');
+      if (!silent && el) el.textContent = '正在检查更新…';
+      try {
+        const r = await invoke('check_for_update');
+        if (!el) return;
+        if (r && r.available) {
+          el.textContent = `发现新版本 v${r.version}（当前 v${r.current}）——请到 GitHub Releases 下载升级，或等应用内升级通道启用。`;
+        } else if (!silent && r) {
+          el.textContent = `已是最新版本（v${r.current}）。`;
+        } else if (el) {
+          el.textContent = '';
+        }
+      } catch (e) {
+        if (!el) return;
+        // 公钥未配置 / 网络不可达：如实显示，不假装「没更新」。
+        el.textContent = silent ? '' : `检查更新不可用：${e}`;
+      }
+    }
 
     function initPickup() {
       if (!$('pickup-status')) return;

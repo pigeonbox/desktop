@@ -355,6 +355,42 @@ fn get_app_version(app: AppHandle) -> Result<String, String> {
     Ok(env!("CARGO_PKG_VERSION").to_string())
 }
 
+/// 检查更新（desktop#188）：查 latest.json，有新版本返回其版本号与说明。
+///
+/// 只做**检查**、不自动下载/安装——下载与安装走 check_and_install_update
+/// （用户显式点「立即升级」时才调，避免后台静默替换二进制）。
+/// 公钥未配置（plugins.updater.pubkey 仍是占位符）时更新器构造即失败，
+/// 这里如实上抛，UI 显示「更新通道未配置」而不是假装没更新。
+#[tauri::command]
+async fn check_for_update(app: AppHandle) -> Result<UpdateCheck, String> {
+    use tauri_plugin_updater::UpdaterExt;
+    ensure_local_origin(&app)?;
+    let updater = app.updater().map_err(|e| format!("更新器不可用: {e}"))?;
+    match updater.check().await {
+        Ok(Some(update)) => Ok(UpdateCheck {
+            available: true,
+            current: env!("CARGO_PKG_VERSION").to_string(),
+            version: update.version.clone(),
+            body: update.body.clone().unwrap_or_default(),
+        }),
+        Ok(None) => Ok(UpdateCheck {
+            available: false,
+            current: env!("CARGO_PKG_VERSION").to_string(),
+            version: String::new(),
+            body: String::new(),
+        }),
+        Err(e) => Err(format!("检查更新失败: {e}")),
+    }
+}
+
+#[derive(serde::Serialize)]
+struct UpdateCheck {
+    available: bool,
+    current: String,
+    version: String,
+    body: String,
+}
+
 /// 当前 epoch 秒（给「上次检查」用；只做相对时间，不需要时区）。
 fn now_epoch_secs() -> u64 {
     SystemTime::now()
@@ -880,6 +916,7 @@ pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_clipboard_manager::init())
         .plugin(tauri_plugin_notification::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .invoke_handler(tauri::generate_handler![
             connect,
             get_saved,
@@ -891,7 +928,8 @@ pub fn run() {
             get_pickup_status,
             check_pickup_now,
             copy_pickup_code,
-            get_app_version
+            get_app_version,
+            check_for_update
         ])
         .setup(|app| {
             // 捕获本地 app 源（设置页导航锚点）：此刻主窗文档源还是本地 app，
@@ -1189,10 +1227,11 @@ mod tests {
             "check_pickup_now",
             "copy_pickup_code",
             "get_app_version",
+            "check_for_update",
         ] {
             assert!(gated.iter().any(|g| g == n), "命令 {n} 没被对账到");
         }
-        assert_eq!(gated.len(), 10, "过闸命令对账数不对: {gated:?}");
+        assert_eq!(gated.len(), 11, "过闸命令对账数不对: {gated:?}");
     }
 
     // ---- 轮询并发互斥与原子写（#146）----

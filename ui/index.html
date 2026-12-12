@@ -207,8 +207,11 @@
     <header class="head">
       <img src="favicon.svg" alt="PigeonBox" width="46" height="46" />
       <div>
-        <h1>PigeonBox 桌面版 <span class="pill" id="app-version" aria-label="版本号"></span></h1>
+        <h1>PigeonBox 桌面版 <span class="pill" id="app-version" aria-label="版本号"></span>
+          <button class="btn-ghost" id="check-update" style="font-size:12px; padding:4px 10px; vertical-align:middle;">检查更新</button>
+        </h1>
         <p>连上你的文件快递柜服务器，完整功能都在里面</p>
+        <div class="status-line" id="update-status" style="min-height:1.2em;"></div>
       </div>
     </header>
     <div class="usage-note">

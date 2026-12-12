@@ -86,6 +86,27 @@ jobs:
           echo "reason=本仓 Release 已完整（commit=$commit），跳过重建以防覆盖已发布字节" >> "$GITHUB_OUTPUT"
       - name: 预检结论
         run: echo "${{ steps.check.outputs.reason }}"
+      # desktop#188：更新器公钥未配置时**不阻断**安装包发布，但要响亮告警
+      # ——否则「SECURITY.md 说请升级」永远到不了已安装客户端，而 CI 全绿
+      # 会让人以为更新通道在工作。私钥 secret 缺失同理（tauri-bundler 会
+      # 跳过 .sig / latest.json）。
+      - name: 更新器通道预检（desktop#188）
+        shell: bash
+        env:
+          HAS_SIGNING_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY != '' }}
+        run: |
+          set -euo pipefail
+          PUB="$(grep -o '"pubkey": "[^"]*"' src-tauri/tauri.conf.json | head -1 | sed 's/.*: *"//; s/"$//')"
+          if [ "$PUB" = "UPDATER_PUBKEY_NOT_CONFIGURED" ] || [ -z "$PUB" ]; then
+            echo "::warning::更新器公钥未配置（src-tauri/tauri.conf.json plugins.updater.pubkey 仍是占位符）——本次发版不会产出 latest.json/.sig，已安装客户端收不到更新。设置方法见 docs/UPDATER.md"
+          else
+            echo "更新器公钥已配置（长度 ${#PUB}）"
+          fi
+          if [ "$HAS_SIGNING_KEY" != "true" ]; then
+            echo "::warning::secrets.TAURI_SIGNING_PRIVATE_KEY 缺失——无法签 .sig，latest.json 不会发布。见 docs/UPDATER.md"
+          else
+            echo "签名私钥 secret 已配置"
+          fi
 
   # #162：Release 骨架必须**先存在**（tauri-action 的 runtime-create 分支无权建 Release）。
   # tag push 触发时本仓 Release 通常不存在 ⇒ tauri-action 走 "Creating one." ⇒
@@ -254,12 +275,18 @@ jobs:
           CARGO_INCREMENTAL: "0"
           TZ: UTC
           LC_ALL: C
+          # desktop#188 更新器签名：私钥离线保管（scripts/gen-updater-key.sh），
+          # 经 GitHub secrets 注入。缺密钥时 tauri-bundler 不出 .sig / latest.json
+          # ——旧客户端收不到更新，但**不阻断**安装包发布（见 docs/UPDATER.md）。
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         with:
           tagName: ${{ env.REL_TAG }}
           releaseName: "PigeonBox Desktop ${{ env.REL_TAG }}"
           releaseBody: "桌面客户端安装包（Windows / macOS / Linux amd64+arm64）：连接你的 PigeonBox 服务器（托盘→服务器设置→连接服务器）。设备间直传请使用 PigeonBeam（信鸽直传）。Linux 适配范围见 README 支持矩阵。"
           releaseDraft: false
           prerelease: false
+          includeUpdaterJson: true
           args: --target aarch64-apple-darwin
       - name: 构建并发布 macOS x86_64（tauri-action）
         if: runner.os == 'macOS'
@@ -272,12 +299,18 @@ jobs:
           CARGO_INCREMENTAL: "0"
           TZ: UTC
           LC_ALL: C
+          # desktop#188 更新器签名：私钥离线保管（scripts/gen-updater-key.sh），
+          # 经 GitHub secrets 注入。缺密钥时 tauri-bundler 不出 .sig / latest.json
+          # ——旧客户端收不到更新，但**不阻断**安装包发布（见 docs/UPDATER.md）。
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         with:
           tagName: ${{ env.REL_TAG }}
           releaseName: "PigeonBox Desktop ${{ env.REL_TAG }}"
           releaseBody: "桌面客户端安装包（Windows / macOS / Linux amd64+arm64）：连接你的 PigeonBox 服务器（托盘→服务器设置→连接服务器）。设备间直传请使用 PigeonBeam（信鸽直传）。Linux 适配范围见 README 支持矩阵。"
           releaseDraft: false
           prerelease: false
+          includeUpdaterJson: true
           args: --target x86_64-apple-darwin
       - name: 构建并发布 Linux / Windows（tauri-action）
         if: runner.os != 'macOS'
@@ -290,12 +323,18 @@ jobs:
           CARGO_INCREMENTAL: "0"
           TZ: UTC
           LC_ALL: C
+          # desktop#188 更新器签名：私钥离线保管（scripts/gen-updater-key.sh），
+          # 经 GitHub secrets 注入。缺密钥时 tauri-bundler 不出 .sig / latest.json
+          # ——旧客户端收不到更新，但**不阻断**安装包发布（见 docs/UPDATER.md）。
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         with:
           tagName: ${{ env.REL_TAG }}
           releaseName: "PigeonBox Desktop ${{ env.REL_TAG }}"
           releaseBody: "桌面客户端安装包（Windows / macOS / Linux amd64+arm64）：连接你的 PigeonBox 服务器（托盘→服务器设置→连接服务器）。设备间直传请使用 PigeonBeam（信鸽直传）。Linux 适配范围见 README 支持矩阵。"
           releaseDraft: false
           prerelease: false
+          includeUpdaterJson: true
           args: ${{ matrix.args }}
 
   # 全部平台构建成功后打「完成标记」（#157）：记录 tag commit + 每个资产的
