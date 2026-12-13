@@ -312,8 +312,15 @@ jobs:
           releaseBody: "桌面客户端安装包（Windows / macOS / Linux amd64+arm64）：连接你的 PigeonBox 服务器（托盘→服务器设置→连接服务器）。设备间直传请使用 PigeonBeam（信鸽直传）。Linux 适配范围见 README 支持矩阵。"
           releaseDraft: false
           prerelease: false
-          includeUpdaterJson: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY != '' }}
-          args: --target aarch64-apple-darwin
+          # #204 实录：pinned action 的合法输入是 uploadUpdaterJson/uploadUpdaterSignatures
+          # （includeUpdaterJson 只会收到 Unexpected input(s) 警告并被忽略）。
+          uploadUpdaterJson: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY != '' }}
+          uploadUpdaterSignatures: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY != '' }}
+          # 无签名私钥时追加 --no-sign：tauri-cli 的 sign_updaters 只要 conf 存在
+          # updater 段就强制要求私钥（占位符 pubkey 也算「已找到公钥」），
+          # 缺钥即四腿全红（7.8.4 实录 run 49048288972 / 49052357337）。
+          # --no-sign 是该函数的显式早退口，且对当前未签名现状零行为变化。
+          args: --target aarch64-apple-darwin ${{ secrets.TAURI_SIGNING_PRIVATE_KEY == '' && '--no-sign' || '' }}
       - name: 构建并发布 macOS x86_64（tauri-action）
         if: runner.os == 'macOS'
         uses: tauri-apps/tauri-action@1deb371b0cd8bd54025b384f1cd735e725c4060f # v1
@@ -333,8 +340,11 @@ jobs:
           releaseBody: "桌面客户端安装包（Windows / macOS / Linux amd64+arm64）：连接你的 PigeonBox 服务器（托盘→服务器设置→连接服务器）。设备间直传请使用 PigeonBeam（信鸽直传）。Linux 适配范围见 README 支持矩阵。"
           releaseDraft: false
           prerelease: false
-          includeUpdaterJson: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY != '' }}
-          args: --target x86_64-apple-darwin
+          # #204 实录：pinned action 的合法输入是 uploadUpdaterJson/uploadUpdaterSignatures
+          # （includeUpdaterJson 只会收到 Unexpected input(s) 警告并被忽略）。
+          uploadUpdaterJson: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY != '' }}
+          uploadUpdaterSignatures: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY != '' }}
+          args: --target x86_64-apple-darwin ${{ secrets.TAURI_SIGNING_PRIVATE_KEY == '' && '--no-sign' || '' }}
       - name: 构建并发布 Linux / Windows（tauri-action）
         if: runner.os != 'macOS'
         uses: tauri-apps/tauri-action@1deb371b0cd8bd54025b384f1cd735e725c4060f # v1
@@ -354,8 +364,11 @@ jobs:
           releaseBody: "桌面客户端安装包（Windows / macOS / Linux amd64+arm64）：连接你的 PigeonBox 服务器（托盘→服务器设置→连接服务器）。设备间直传请使用 PigeonBeam（信鸽直传）。Linux 适配范围见 README 支持矩阵。"
           releaseDraft: false
           prerelease: false
-          includeUpdaterJson: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY != '' }}
-          args: ${{ matrix.args }}
+          # #204 实录：pinned action 的合法输入是 uploadUpdaterJson/uploadUpdaterSignatures
+          # （includeUpdaterJson 只会收到 Unexpected input(s) 警告并被忽略）。
+          uploadUpdaterJson: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY != '' }}
+          uploadUpdaterSignatures: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY != '' }}
+          args: ${{ matrix.args }} ${{ secrets.TAURI_SIGNING_PRIVATE_KEY == '' && '--no-sign' || '' }}
 
   # 全部平台构建成功后打「完成标记」（#157）：记录 tag commit + 每个资产的
   # sha256。preflight 下次重跑据此判断「已完整发布」并跳过重建，避免新构建
