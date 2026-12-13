@@ -41,7 +41,7 @@
   },
   "plugins": {
     "updater": {
-      "pubkey": "UPDATER_PUBKEY_NOT_CONFIGURED",
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEU2NkE1QUIwMUZBMzI4REUKUldUZUtLTWZzRnBxNWtTbUNVQ2hPbngvLzBvbjFFcVNBUkd1a2RtV0JSc0xSVmNLNUwzN2MvQUgK",
       "endpoints": [
         "https://github.com/pigeonbox/desktop/releases/latest/download/latest.json"
       ],
