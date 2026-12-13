@@ -261,6 +261,35 @@ jobs:
             echo "::error::glibc 地板超限（$MAX > 2.35）：检查 runner 镜像是否被更换——Linux arm64 必须用 ubuntu-22.04-arm（ubuntu-24.04-arm 的 glibc 2.39 超过 deepin 23/统信 V25 的 2.38）"
             exit 1
           fi
+      # desktop#188 fail-open 的机械修复（7.8.4 实录，run 49048288972）：
+      # secret 缺失时 `${{ secrets.X }}` 注入的是**空字符串** ⇒ env 变量
+      # 「存在但为空」，tauri-bundler 按「变量存在」去解码 "" ⇒ 四腿全红
+      # （failed to decode secret key: … Missing comment in secret key），
+      # 与 docs/UPDATER.md 承诺的「缺钥跳过签名、不阻断安装包」相悖。
+      # 改法：仅在 secret 非空时经 GITHUB_ENV 注入；缺失时变量根本不存在。
+      - name: 注入更新器签名 env（secret 非空才注入；缺失 = fail-open 不阻断）
+        shell: bash
+        env:
+          SIGNING_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          SIGNING_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: |
+          if [ -n "$SIGNING_KEY" ]; then
+            {
+              echo "TAURI_SIGNING_PRIVATE_KEY<<ZSIGN_EOF"
+              printf '%s\n' "$SIGNING_KEY"
+              echo "ZSIGN_EOF"
+            } >> "$GITHUB_ENV"
+            echo "更新器签名私钥已注入（本次将签 .sig / latest.json）"
+          else
+            echo "::warning::TAURI_SIGNING_PRIVATE_KEY 未配置——跳过签名与 latest.json（fail-open，见 docs/UPDATER.md）"
+          fi
+          if [ -n "$SIGNING_KEY_PASSWORD" ]; then
+            {
+              echo "TAURI_SIGNING_PRIVATE_KEY_PASSWORD<<ZSIGN_EOF"
+              printf '%s\n' "$SIGNING_KEY_PASSWORD"
+              echo "ZSIGN_EOF"
+            } >> "$GITHUB_ENV"
+          fi
       # #156：同一条 arm64 runner 上顺序构建两个 macOS 目标。两条 tauri-action
       # 仍把产物传进同一个 Release，但不并发抢 runner ⇒ 一次发布只需一个 arm64
       # 槽位，容量紧张时不会再出现「一条腿成功、另一条排队被取消」。
@@ -275,18 +304,15 @@ jobs:
           CARGO_INCREMENTAL: "0"
           TZ: UTC
           LC_ALL: C
-          # desktop#188 更新器签名：私钥离线保管（scripts/gen-updater-key.sh），
-          # 经 GitHub secrets 注入。缺密钥时 tauri-bundler 不出 .sig / latest.json
-          # ——旧客户端收不到更新，但**不阻断**安装包发布（见 docs/UPDATER.md）。
-          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
-          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          # desktop#188 更新器签名 env 由上方「注入更新器签名」步骤经 GITHUB_ENV
+          # 提供（secret 非空才注入；缺失 = fail-open 不阻断，见 docs/UPDATER.md）。
         with:
           tagName: ${{ env.REL_TAG }}
           releaseName: "PigeonBox Desktop ${{ env.REL_TAG }}"
           releaseBody: "桌面客户端安装包（Windows / macOS / Linux amd64+arm64）：连接你的 PigeonBox 服务器（托盘→服务器设置→连接服务器）。设备间直传请使用 PigeonBeam（信鸽直传）。Linux 适配范围见 README 支持矩阵。"
           releaseDraft: false
           prerelease: false
-          includeUpdaterJson: true
+          includeUpdaterJson: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY != '' }}
           args: --target aarch64-apple-darwin
       - name: 构建并发布 macOS x86_64（tauri-action）
         if: runner.os == 'macOS'
@@ -299,18 +325,15 @@ jobs:
           CARGO_INCREMENTAL: "0"
           TZ: UTC
           LC_ALL: C
-          # desktop#188 更新器签名：私钥离线保管（scripts/gen-updater-key.sh），
-          # 经 GitHub secrets 注入。缺密钥时 tauri-bundler 不出 .sig / latest.json
-          # ——旧客户端收不到更新，但**不阻断**安装包发布（见 docs/UPDATER.md）。
-          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
-          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          # desktop#188 更新器签名 env 由上方「注入更新器签名」步骤经 GITHUB_ENV
+          # 提供（secret 非空才注入；缺失 = fail-open 不阻断，见 docs/UPDATER.md）。
         with:
           tagName: ${{ env.REL_TAG }}
           releaseName: "PigeonBox Desktop ${{ env.REL_TAG }}"
           releaseBody: "桌面客户端安装包（Windows / macOS / Linux amd64+arm64）：连接你的 PigeonBox 服务器（托盘→服务器设置→连接服务器）。设备间直传请使用 PigeonBeam（信鸽直传）。Linux 适配范围见 README 支持矩阵。"
           releaseDraft: false
           prerelease: false
-          includeUpdaterJson: true
+          includeUpdaterJson: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY != '' }}
           args: --target x86_64-apple-darwin
       - name: 构建并发布 Linux / Windows（tauri-action）
         if: runner.os != 'macOS'
@@ -323,18 +346,15 @@ jobs:
           CARGO_INCREMENTAL: "0"
           TZ: UTC
           LC_ALL: C
-          # desktop#188 更新器签名：私钥离线保管（scripts/gen-updater-key.sh），
-          # 经 GitHub secrets 注入。缺密钥时 tauri-bundler 不出 .sig / latest.json
-          # ——旧客户端收不到更新，但**不阻断**安装包发布（见 docs/UPDATER.md）。
-          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
-          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          # desktop#188 更新器签名 env 由上方「注入更新器签名」步骤经 GITHUB_ENV
+          # 提供（secret 非空才注入；缺失 = fail-open 不阻断，见 docs/UPDATER.md）。
         with:
           tagName: ${{ env.REL_TAG }}
           releaseName: "PigeonBox Desktop ${{ env.REL_TAG }}"
           releaseBody: "桌面客户端安装包（Windows / macOS / Linux amd64+arm64）：连接你的 PigeonBox 服务器（托盘→服务器设置→连接服务器）。设备间直传请使用 PigeonBeam（信鸽直传）。Linux 适配范围见 README 支持矩阵。"
           releaseDraft: false
           prerelease: false
-          includeUpdaterJson: true
+          includeUpdaterJson: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY != '' }}
           args: ${{ matrix.args }}
 
   # 全部平台构建成功后打「完成标记」（#157）：记录 tag commit + 每个资产的
