@@ -3163,7 +3163,7 @@ dependencies = [
 
 [[package]]
 name = "pigeonbox-desktop"
-version = "7.8.3"
+version = "7.8.4"
 dependencies = [
  "keyring",
  "reqwest",
