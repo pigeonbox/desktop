@@ -295,7 +295,7 @@ jobs:
       # 槽位，容量紧张时不会再出现「一条腿成功、另一条排队被取消」。
       - name: 构建并发布 macOS arm64（tauri-action）
         if: runner.os == 'macOS'
-        uses: tauri-apps/tauri-action@1deb371b0cd8bd54025b384f1cd735e725c4060f # v1
+        uses: tauri-apps/tauri-action@2bdb93444bec41549fade7826d20ae1631b599eb # v1
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           # #157 可复现构建标志：同一 tag 的重复构建共享同一时间戳。
@@ -323,7 +323,7 @@ jobs:
           args: --target aarch64-apple-darwin ${{ secrets.TAURI_SIGNING_PRIVATE_KEY == '' && '--no-sign' || '' }}
       - name: 构建并发布 macOS x86_64（tauri-action）
         if: runner.os == 'macOS'
-        uses: tauri-apps/tauri-action@1deb371b0cd8bd54025b384f1cd735e725c4060f # v1
+        uses: tauri-apps/tauri-action@2bdb93444bec41549fade7826d20ae1631b599eb # v1
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           # #157 可复现构建标志：同一 tag 的重复构建共享同一时间戳。
@@ -347,7 +347,7 @@ jobs:
           args: --target x86_64-apple-darwin ${{ secrets.TAURI_SIGNING_PRIVATE_KEY == '' && '--no-sign' || '' }}
       - name: 构建并发布 Linux / Windows（tauri-action）
         if: runner.os != 'macOS'
-        uses: tauri-apps/tauri-action@1deb371b0cd8bd54025b384f1cd735e725c4060f # v1
+        uses: tauri-apps/tauri-action@2bdb93444bec41549fade7826d20ae1631b599eb # v1
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           # #157 可复现构建标志：同一 tag 的重复构建共享同一时间戳。
